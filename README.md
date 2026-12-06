@@ -14,7 +14,7 @@ npx skills add SKT27182/skills -g
 
 The CLI will ask you to:
 
-1. **Select skills** — pick one or more (`codebase-dossier`, `interactive-article-skill`, `proton-drive-cli`, etc.). Use **space** to toggle, **enter** to confirm.
+1. **Select skills** — pick one or more (`codebase-dossier`, `interactive-article-skill`, `proton-drive-cli`, `project-setup`, etc.). Use **space** to toggle, **enter** to confirm.
 2. **Select agents** — choose **Cursor** (and any other tools you use). **Space** to select, **enter** to confirm.
 3. **Install method** — **Symlink** (recommended; easy updates) or **Copy** (if symlinks cause issues). This step may be skipped when only one target folder is used.
 
@@ -51,6 +51,7 @@ npx skills add SKT27182/skills --skill codebase-dossier -a cursor -g -y
 npx skills add SKT27182/skills --skill interactive-article-skill -a cursor -g -y
 npx skills add SKT27182/skills --skill proton-drive-cli -a cursor -g -y
 npx skills add SKT27182/skills --skill codex-agy-delegation -a claude-code -g -y
+npx skills add SKT27182/skills --skill project-setup -a claude-code -g -y
 ```
 
 ### Install from a local clone (while developing this repo)
@@ -96,6 +97,7 @@ In Cursor: **Customize → Skills**.
 /interactive-article-skill
 /proton-drive-cli
 /codex-agy-delegation
+/project-setup
 ```
 
 Or type `@` in Agent chat to attach a skill. The agent can also auto-apply it when your request matches its description.
@@ -117,6 +119,7 @@ npx skills remove codebase-dossier -g -a cursor -y
 npx skills remove interactive-article-skill -g -a cursor -y
 npx skills remove proton-drive-cli -g -a cursor -y
 npx skills remove codex-agy-delegation -g -a claude-code -y
+npx skills remove project-setup -g -a claude-code -y
 ```
 
 ### Add a new skill to this repo
@@ -161,3 +164,7 @@ Operates on Proton Drive using the official `proton-drive` CLI only — auth, li
 ### codex-agy-delegation
 
 Lets Claude Code delegate to the Codex CLI or Antigravity (`agy`) when you ask for it. A bundled script checks the 5-hour and weekly quota first, then runs the tool's own interactive screen in a terminal you can watch, inside a separate Git worktree of your project. Follow-ups keep the tool's context, and changes reach your project only after review. It reports a run that goes quiet. macOS only; made for Claude Code (`-a claude-code`). Ask it for "quota remaining" to get one table of the Codex, Antigravity and Claude 5-hour and weekly limits, with warnings when the Codex weekly limit runs low; it never uses a Codex reset itself. Tests: `python3 -m unittest discover -s codex-agy-delegation/tests`.
+
+### project-setup
+
+Sets up or audits a project my way. It first asks the project type (full-stack by default, API only, or library/CLI), then applies one stack: uv, FastAPI and Pydantic, React/Vite/TypeScript, PostgreSQL with Alembic and a migration/app role split, generated private `.env` config, a fixed Makefile command set, JSON logging, pre-commit hooks and a containerized production config written from day one. Review mode audits an existing project and reports gaps without editing it. Every rule in the skill states its reason. Use when starting a new project or checking an existing project's setup.

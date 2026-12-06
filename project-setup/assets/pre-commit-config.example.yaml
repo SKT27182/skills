@@ -1,0 +1,58 @@
+# Example .pre-commit-config.yaml for the full-stack layout (backend/, frontend/).
+# Copy to the repo root, then adapt:
+#   - Library/CLI projects: drop the frontend hooks, point mypy at src/.
+#   - Keep the Black `rev` equal to the Black version locked in uv.lock.
+#   - Re-check every `rev` against the hook's latest release when you copy this.
+# Rules and reasons: references/quality.md
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: detect-private-key
+      - id: check-added-large-files
+        # --enforce-all also checks files that are already tracked, not only newly added ones.
+        args: ["--maxkb=1000", "--enforce-all"]
+
+  - repo: https://github.com/psf/black
+    rev: 26.12.0
+    hooks:
+      - id: black
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check # lint only: do NOT add ruff-format, Black owns formatting
+        args: ["--fix"]
+
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        # Create once with: uv run detect-secrets scan > .secrets.baseline, audit it, commit it.
+        args: ["--baseline", ".secrets.baseline"]
+
+  - repo: local
+    hooks:
+      # Whole-project checks use the project's locked environment, never install during a commit.
+      - id: mypy
+        name: mypy
+        entry: uv run --no-sync mypy backend
+        language: system
+        pass_filenames: false
+        files: ^backend/.*\.py$|^pyproject\.toml$|^uv\.lock$
+      - id: frontend-typecheck
+        name: frontend typecheck
+        entry: pnpm --dir frontend typecheck
+        language: system
+        pass_filenames: false
+        files: ^frontend/
+      - id: frontend-lint
+        name: frontend lint
+        entry: pnpm --dir frontend lint
+        language: system
+        pass_filenames: false
+        files: ^frontend/
