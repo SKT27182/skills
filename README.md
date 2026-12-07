@@ -98,6 +98,7 @@ In Cursor: **Customize → Skills**.
 /proton-drive-cli
 /codex-agy-delegation
 /project-setup
+/cloud-runs
 ```
 
 Or type `@` in Agent chat to attach a skill. The agent can also auto-apply it when your request matches its description.
@@ -168,3 +169,7 @@ Lets Claude Code delegate to the Codex CLI or Antigravity (`agy`) when you ask f
 ### project-setup
 
 Sets up or audits a project my way. It first asks the project type (full-stack by default, API only, or library/CLI), then applies one stack: uv, FastAPI and Pydantic, React/Vite/TypeScript, PostgreSQL with Alembic and a migration/app role split, generated private `.env` config, a fixed Makefile command set, JSON logging, pre-commit hooks and a containerized production config written from day one. Review mode audits an existing project and reports gaps without editing it. Every rule in the skill states its reason. Use when starting a new project or checking an existing project's setup.
+
+### cloud-runs
+
+Runs a project's training script on **Kaggle** (default, fire-and-forget) or **Colab** (supervised VM) from the terminal, with one command shape and one per-project `compute.toml`; your script just reads `INPUT_DIR`, writes `OUT_DIR` and ends with `run_summary.json`. Uses only the official `kaggle` and `colab` CLIs through `uvx` (pinned), plus small stdlib-only helper scripts: allowlisted deterministic staging and hashing, private Kaggle datasets for code and data, a plan digest you must approve before every run push, chunked checkpoint transfer with checksums on Colab, and a per-run receipt (hardware, versions, digests, output hashes, GPU hours). Everything is private, no secrets are used remotely, and cancel/delete always need a `--yes`. Works on macOS and Ubuntu. Invoke with `/cloud-runs`; start with `references/setup.md` and `references/walkthrough.md`.

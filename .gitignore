@@ -1,3 +1,10 @@
 # Local skills install artifacts
 .agents/
 skills-lock.json
+
+# cloud-runs tests are local-only (never committed)
+cloud-runs/tests/
+
+# Python bytecode
+__pycache__/
+*.pyc
