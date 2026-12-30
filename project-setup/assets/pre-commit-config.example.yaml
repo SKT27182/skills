@@ -1,7 +1,8 @@
 # Example .pre-commit-config.yaml for the full-stack layout (backend/, frontend/).
 # Copy to the repo root, then adapt:
-#   - Library/CLI projects: drop the frontend hooks, point mypy at src/.
-#   - Keep the Black `rev` equal to the Black version locked in uv.lock.
+#   - Library/CLI projects: drop the frontend hooks, drop Black's --config, and
+#     run mypy from the root on src/ (pyproject.toml is at the root there).
+#   - Keep the Black `rev` equal to the Black version locked in backend/uv.lock.
 #   - Re-check every `rev` against the hook's latest release when you copy this.
 # Rules and reasons: references/quality.md
 
@@ -17,22 +18,25 @@ repos:
         # --enforce-all also checks files that are already tracked, not only newly added ones.
         args: ["--maxkb=1000", "--enforce-all"]
 
-  - repo: https://github.com/psf/black
-    rev: 26.12.0
-    hooks:
-      - id: black
-
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6
     hooks:
       - id: ruff-check # lint only: do NOT add ruff-format, Black owns formatting
         args: ["--fix"]
 
+  # After Ruff, so that code changed by `ruff --fix` still gets formatted.
+  - repo: https://github.com/psf/black
+    rev: 26.12.0
+    hooks:
+      - id: black
+        # Explicit, or Black ignores backend/pyproject.toml when files outside backend/ are included.
+        args: ["--config", "backend/pyproject.toml"]
+
   - repo: https://github.com/Yelp/detect-secrets
     rev: v1.5.0
     hooks:
       - id: detect-secrets
-        # Create once with: uv run detect-secrets scan > .secrets.baseline, audit it, commit it.
+        # Create once with: uvx detect-secrets==1.5.0 scan > .secrets.baseline, audit it, commit it.
         args: ["--baseline", ".secrets.baseline"]
 
   - repo: local
@@ -40,10 +44,10 @@ repos:
       # Whole-project checks use the project's locked environment, never install during a commit.
       - id: mypy
         name: mypy
-        entry: uv run --no-sync mypy backend
+        entry: uv run --directory backend --no-sync mypy .
         language: system
         pass_filenames: false
-        files: ^backend/.*\.py$|^pyproject\.toml$|^uv\.lock$
+        files: ^backend/(.*\.py|pyproject\.toml|uv\.lock)$
       - id: frontend-typecheck
         name: frontend typecheck
         entry: pnpm --dir frontend typecheck
@@ -53,6 +57,12 @@ repos:
       - id: frontend-lint
         name: frontend lint
         entry: pnpm --dir frontend lint
+        language: system
+        pass_filenames: false
+        files: ^frontend/
+      - id: frontend-format
+        name: frontend format (prettier)
+        entry: pnpm --dir frontend exec prettier --check .
         language: system
         pass_filenames: false
         files: ^frontend/

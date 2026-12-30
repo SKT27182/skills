@@ -1,0 +1,29 @@
+# Example .github/dependabot.yml for the full-stack layout.
+# Copy, then remove the entries that do not apply (Library/CLI: uv at "/" and github-actions).
+# Rules and reasons: references/quality.md
+
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /backend
+    schedule: { interval: weekly }
+    groups:
+      python-minor: { update-types: [minor, patch] }
+
+  - package-ecosystem: npm # also handles pnpm
+    directory: /frontend
+    schedule: { interval: weekly }
+    groups:
+      frontend-minor: { update-types: [minor, patch] }
+
+  - package-ecosystem: docker # Dockerfile base images
+    directory: /infra
+    schedule: { interval: weekly }
+
+  - package-ecosystem: docker-compose # images in the Compose files
+    directory: /infra
+    schedule: { interval: weekly }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

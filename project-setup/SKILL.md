@@ -46,6 +46,8 @@ Variant details: [references/variants.md](references/variants.md).
 | Accounts | JWT bearer, `admin`/`user` roles, Argon2id | accounts are requested or required |
 | Commands | root `Makefile` | recurring setup/dev/quality commands |
 | Infrastructure | Docker Compose | the app needs containerized services |
+| Reverse proxy | Caddy or Nginx, chosen per project; security headers always | production is served over HTTP(S) |
+| CI | GitHub Actions on `main` only, Dependabot | the repo is on GitHub |
 
 - Install from locks: `uv sync --locked`, `pnpm install --frozen-lockfile`. Run Python through `uv run`. *Why:* identical versions on every machine and in CI.
 - Choose current supported Python/Node/pnpm/Postgres versions at setup time (check the official release pages, do not rely on memory) and keep existing pins. Record them in the project: `requires-python` plus `.python-version`, a Node version file (`.nvmrc`) and an exact `packageManager` entry for pnpm. Provision the pinned pnpm explicitly (host, CI and Docker); Node 25+ no longer bundles Corepack.
@@ -57,9 +59,14 @@ Variant details: [references/variants.md](references/variants.md).
 
 ```
 myproject/
+├── .github/        # workflows/ci.yaml, dependabot.yml (GitHub repos)
 ├── backend/        # app code, its tests, its Alembic migrations
-├── frontend/       # React + Vite app
-├── infra/          # compose.dev.yaml, compose.prod.yaml, Dockerfiles
+│   ├── pyproject.toml   # package name: <app>-backend
+│   ├── uv.lock
+│   ├── .python-version
+│   └── .venv/           # created by uv, git-ignored
+├── frontend/       # React + Vite app; package.json, pnpm-lock.yaml, .nvmrc
+├── infra/          # compose.dev.yaml, compose.prod.yaml, Dockerfiles, reverse proxy config
 ├── scripts/        # configure_env.py and other tooling
 ├── Makefile        # single entry point for every command
 ├── README.md       # for humans: setup and run
@@ -70,7 +77,10 @@ myproject/
 └── .gitignore
 ```
 
-Libraries use `src/<package>/` and `tests/` instead. In existing repos keep the existing layout.
+- `pyproject.toml`, `uv.lock` and `.venv` live together in the Python component's folder (`backend/`), not the repo root. From the root, use `uv run --directory backend …`.
+- Name the package `<app>-backend` (for example `infra-hub-backend`). uv uses the package name as the prompt of the environment it creates, so an activated shell shows `(infra-hub-backend)`. Keep the folder itself named `.venv`. *Owner's choice. Why:* you can see which project's environment is active, while uv and editors still find `.venv` by themselves.
+
+Libraries use `src/<package>/` and `tests/` instead, with `pyproject.toml` at the root. In existing repos keep the existing layout.
 *Why:* tests and migrations travel with the backend; the Makefile is where anyone looks first; README and AGENTS.md have different readers.
 
 *Owner's choice:* only `AGENTS.md`, no `CLAUDE.md`. Recent Claude Code versions (2.1.277+) read `AGENTS.md` when a project has no `CLAUDE.md`; older versions do not, so open the file explicitly if it was not loaded.
@@ -82,7 +92,8 @@ Libraries use `src/<package>/` and `tests/` instead. In existing repos keep the 
 | Choosing tools, typing, logging, hooks | [references/quality.md](references/quality.md) (hook starting point: [assets/pre-commit-config.example.yaml](assets/pre-commit-config.example.yaml)) |
 | Creating `.env`, `configure_env.py`, `Settings` | [references/configuration.md](references/configuration.md) |
 | Adding a database or migrations | [references/database.md](references/database.md) |
-| Writing Compose files or Dockerfiles | [references/deployment.md](references/deployment.md) |
+| Writing Compose files, Dockerfiles or the reverse proxy | [references/deployment.md](references/deployment.md) (if Caddy is chosen: [assets/Caddyfile.example](assets/Caddyfile.example)) |
+| Adding GitHub Actions or Dependabot | [references/quality.md](references/quality.md) (starting points: [assets/github-ci.example.yaml](assets/github-ci.example.yaml), [assets/dependabot.example.yaml](assets/dependabot.example.yaml)) |
 | Adding login/users | [references/authentication.md](references/authentication.md) |
 | Building an API-only or library/CLI project | [references/variants.md](references/variants.md) |
 | Reviewing an existing project | [references/review-checklist.md](references/review-checklist.md) |
@@ -97,7 +108,9 @@ Implement only the targets that apply, with an explicit order. *Why:* one predic
 |---|---|
 | `help` | list commands and relevant endpoints |
 | `configure` | reconcile private local config (`.env`) |
-| `setup` | configure, then install locked dependencies |
+| `setup` | configure (if the project has `.env`), then install locked base and dev dependencies |
+| `setup-extra EXTRA=<name>` | add one optional dependency set to the current environment |
+| `setup-all` | install every optional dependency set |
 | `up` / `down` | start/stop dev infrastructure, keeping data |
 | `bootstrap` | wait for infra, provision DB roles, migrate, create first admin if needed |
 | `migrate` | apply pending migrations |
@@ -107,10 +120,14 @@ Implement only the targets that apply, with an explicit order. *Why:* one predic
 | `logs` (+ per-service) | follow files in `logs/` |
 | `prod-build` / `prod-up` / `prod-down` / `prod-logs` | containerized production stack |
 | `format` / `lint` / `typecheck` / `test` / `check` | quality checks |
+| `audit` | check locked dependencies for known vulnerabilities |
 | `hooks` / `pre-commit` | install hooks / run all hooks on all files |
 
 - First-run order: `make setup` → `make up` → `make bootstrap` → `make dev`. Targets stop at the first failure.
 - `check` = format check, lint, typecheck, deterministic tests, and the frontend build. It never modifies files (use the tools' check modes). Tests needing infrastructure or paid services stay separate.
+- Optional dependencies (heavy or rarely used features) go in `[project.optional-dependencies]`; dev tools go in `[dependency-groups]`. `setup` never installs extras. `setup-extra` runs `uv sync --locked --inexact --extra <name>` and fails with the list of valid names when `EXTRA` is missing; `setup-all` runs `uv sync --locked --all-extras`. `help` lists each extra and what it enables. Create both targets only when the project has extras.
+  *Why:* the default install stays small, and nobody has to guess what is optional. Plain `uv sync` removes extras, so `make setup` returns to the base install; `--inexact` lets `setup-extra` add to what is already there.
+- `audit` runs `uv audit --locked` in `backend/` and `pnpm audit` in `frontend/` (`uv audit` was still experimental in late 2026: check its current flags). Keep it out of `check`. *Why:* it needs the network and its result changes when a new vulnerability is published, even if the code did not change.
 - Background services: track PIDs in ignored `.run/`, write each service's output to ignored `logs/<service>.log`, stop gracefully before forcing, and target only this project's processes (PID plus identity check). *Why:* an agent cannot hold a foreground `make dev` open, but it can start in the background and read the logs.
 - Reset commands are separate from `stop` and labelled as data loss.
 

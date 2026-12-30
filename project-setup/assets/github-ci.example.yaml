@@ -1,0 +1,44 @@
+# Example .github/workflows/ci.yaml for the full-stack layout (backend/, frontend/).
+# Copy, then adapt:
+#   - API only: drop the pnpm and Node steps.
+#   - Library/CLI: also drop working-directory (pyproject.toml is at the root).
+#   - Look up the current release of each action and update its SHA and version comment.
+# Rules and reasons: references/quality.md
+
+name: CI
+
+# Owner's choice: only pushes to main (including merged PRs). No pull_request trigger,
+# so feature and testing branches never start a run.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          working-directory: backend
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontend/package.json # reads the pinned packageManager
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      # Same commands as on a laptop. `make setup` writes a throwaway .env with generated secrets.
+      - run: make setup
+      - run: make check

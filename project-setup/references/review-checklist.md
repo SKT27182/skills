@@ -15,17 +15,19 @@ Read when auditing an existing project against these standards.
 
 | Area | Look for | Detail in |
 |---|---|---|
-| Toolchain and locks | uv/pnpm lockfiles committed and used with `--locked` / `--frozen-lockfile`; Black, Ruff, mypy, pytest present; full type annotations | quality.md |
-| Layout and docs | expected folders; `AGENTS.md` and README cover setup, config, migrations, dev, checks, prod | [SKILL.md](../SKILL.md) |
+| Toolchain and locks | uv/pnpm lockfiles committed and used with `--locked` / `--frozen-lockfile`; Black, Ruff, mypy, pytest present; full type annotations; Ruff hook before Black; `make audit` exists | quality.md |
+| Layout and docs | expected folders; `pyproject.toml`, `uv.lock` and `.venv` together; package named so the venv prompt identifies the project; `AGENTS.md` and README cover setup, config, migrations, dev, checks, prod | [SKILL.md](../SKILL.md) |
 | Config and secrets | one private `.env`, committed `.env.example`; no secrets in git; generator never rotates; Vite exposes only `VITE_*` | configuration.md |
-| Database | Alembic migrations; migration vs application role; no migration on app start; no destructive reset in startup | database.md |
+| Database | Alembic migrations; migration vs application role; app role cannot write `alembic_version`; RLS on user- or tenant-owned tables, user set per transaction, tested as the app role; no migration on app start; no destructive reset in startup | database.md |
 | Dev/prod parity | prod Compose and Dockerfiles exist; non-root, pinned images, healthchecks, no source mounts; configs agree on names, ports, env, order | deployment.md |
-| Makefile | applicable targets present; `check` complete; background services use `.run/` and `logs/` | [SKILL.md](../SKILL.md) |
+| Docker names and limits | top-level `name:` in every Compose file (high severity if missing: volumes can be shared between apps); `<app>_<role>` images with a version or SHA tag; log rotation and resource limits | deployment.md |
+| Makefile | applicable targets present; extras have their own install targets; `check` complete; background services use `.run/` and `logs/` | [SKILL.md](../SKILL.md) |
 | Logging and health | JSON logs, no secrets, liveness and readiness endpoints | quality.md |
-| Pre-commit | config committed and pinned; secret, private-key and large-file checks; hooks installed; mypy as local hook | quality.md |
+| Reverse proxy | one public entry point; HTTPS with persisted certificates; security headers; forwarded headers trusted only from the proxy | deployment.md |
+| Pre-commit | config committed and pinned; Prettier check for frontends; secret, private-key and large-file checks; hooks installed; mypy as local hook | quality.md |
 | Accounts (if any) | Argon2id, server-fixed JWT algorithms, ownership checks, last-admin protection, login throttling | authentication.md |
 | Repo hygiene | `.gitignore` covers `.env`, `logs/`, `.run/`; commit messages follow the format | [SKILL.md](../SKILL.md) |
-| Evidence | CI or documented commands actually run the checks | [SKILL.md](../SKILL.md) |
+| CI and evidence | on GitHub: workflow triggers only on pushes to `main`, read-only permissions, SHA-pinned actions, runs `make check`; Dependabot configured; otherwise documented commands run the checks | quality.md |
 
 ## Report format
 

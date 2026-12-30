@@ -22,19 +22,42 @@ Read when a project needs persistent relational data: SQLAlchemy models, Alembic
 *Owner's choice:* the two-role split is the default for every project that has a database.
 
 - **Migration role:** owns the schema objects and the `alembic_version` table; has the privileges to change the schema.
-- **Application role:** gets `USAGE` on the schema, DML (select/insert/update/delete) on tables and `USAGE`/`SELECT` on sequences; it cannot create or alter objects and cannot write `alembic_version`. Test that DDL as the app role fails.
+- **Application role:** gets `USAGE` on the schema, DML (select/insert/update/delete) on tables and `USAGE`/`SELECT` on sequences; it cannot create or alter objects and cannot write `alembic_version`. It must not own tables, be a superuser or have `BYPASSRLS`. Test that DDL and writes to `alembic_version` as the app role fail.
 - The role split is PostgreSQL-specific. SQLite projects use Alembic batch mode for schema changes (`render_as_batch=True`) and have no roles.
 - Grant privileges on **future** objects as well as existing ones, using `ALTER DEFAULT PRIVILEGES FOR ROLE <migration_role> IN SCHEMA <schema> GRANT ... TO <app_role>`.
   *Why:* default privileges apply only to objects created by the named role, and are not inherited by member roles. Without `FOR ROLE <migration_role>` the app breaks the first time a migration adds a table.
+- The default grants above also cover `alembic_version`, because the migration role creates it. After migrations run, explicitly `REVOKE INSERT, UPDATE, DELETE ON alembic_version FROM <app_role>` (repeat-safe).
+  *Why:* without the revoke, the app role can silently change the recorded schema version.
 - Privileged credentials never go into the runtime API container. Provide a documented way to provision the roles, using bootstrap credentials only for provisioning.
   *Why:* if the API is compromised (for example by SQL injection), the attacker's database user cannot drop tables or alter the schema.
 - Keep the model generic: these two roles are enough. Add workload-specific roles, schemas, extensions (such as vector) or data pipelines only when the project requires them.
+
+## Row-level security (RLS)
+
+*Owner's choice:* on PostgreSQL, enable RLS by default on every table whose rows belong to a user or tenant. Shared reference tables do not need it.
+*Why:* one forgotten `WHERE owner_id = ...` otherwise exposes other users' data. RLS is a second layer: keep the ownership checks in backend queries too (see [authentication.md](authentication.md)).
+
+- Enable RLS and create the policy in the same migration as the table, with `op.execute`. Alembic autogenerate does not detect policies, so check for them in review.
+
+  ```sql
+  ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
+  CREATE POLICY documents_owner ON documents
+    USING (owner_id = NULLIF(current_setting('app.user_id', true), '')::uuid)
+    WITH CHECK (owner_id = NULLIF(current_setting('app.user_id', true), '')::uuid);
+  ```
+
+  `USING` filters the rows that can be read or changed; `WITH CHECK` blocks writing rows for someone else. With no user set, the comparison is null and no rows match. Match the cast to the ID type and index the owner column.
+- Set the user at the start of **every transaction** with `SELECT set_config('app.user_id', :user_id, true)`, for example from a SQLAlchemy `after_begin` session event. The value comes from the verified token, never from request input. *Why:* `true` limits it to the transaction; a session-level setting would stay on the pooled connection and leak into the next user's request.
+- The app role must not own the tables. *Why:* owners, superusers and `BYPASSRLS` roles skip policies, so the two-role split is what makes RLS work.
+- Decide admin access, background jobs and the login lookup (which runs before a user is known) explicitly, with narrow policies. Never solve them by giving the app role `BYPASSRLS`.
+- Views run with their owner's rights by default: create them with `security_invoker = true` (PostgreSQL 15+) or they bypass the policies.
+- RLS does not replace parameterized queries: injected SQL running as the app role could set `app.user_id` itself.
 
 ## Bootstrap sequence
 
 1. Wait for database readiness.
 2. Provision roles.
-3. Run migrations.
+3. Run migrations, then revoke app-role writes on `alembic_version`.
 4. Create the initial admin, if the project has accounts.
 
 Serialize concurrent bootstrap and migration runs (a lock), and fail with a clear error. Never include a destructive schema reset in routine startup; provide it as a separate command labelled with its data loss.
@@ -44,3 +67,4 @@ Serialize concurrent bootstrap and migration runs (a lock), and fail with a clea
 - A **fresh** database initializes cleanly from migrations.
 - An **upgrade** from an earlier schema preserves existing records.
 - Running bootstrap twice is safe.
+- With RLS, connected **as the app role** (the migration role would skip the policies): user A cannot read, update or delete user B's rows, cannot insert a row owned by B, sees nothing when no user is set, and a reused pooled connection does not keep the previous user.

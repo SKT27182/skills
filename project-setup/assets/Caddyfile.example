@@ -1,0 +1,29 @@
+# Example infra/Caddyfile, for projects that choose Caddy: the single public entry point, built into the <app>_web image.
+# SITE_ADDRESS=app.example.com  Caddy gets and renews a public certificate itself
+# SITE_ADDRESS=:80              only when a trusted load balancer in front already does HTTPS
+# Rules and reasons: references/deployment.md
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		# Browsers remember this for a year: enable it only once HTTPS works.
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		# 'unsafe-inline' is for styles only; many UI libraries set inline styles.
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
